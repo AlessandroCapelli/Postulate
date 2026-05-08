@@ -6,23 +6,22 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>]/g, c => ESC[c] ?? c);
 }
 
-const CODE_MARK = '';
+const CODE_OPEN = '';
+const CODE_CLOSE = '';
+const CODE_RX = new RegExp(CODE_OPEN + '(\\d+)' + CODE_CLOSE, 'g');
 
 function inline(s: string): string {
   const codes: string[] = [];
   const withPlaceholders = escapeHtml(s).replace(/`([^`]+)`/g, (_, code: string) => {
     const idx = codes.push(code) - 1;
-    return CODE_MARK + idx + CODE_MARK;
+    return CODE_OPEN + idx + CODE_CLOSE;
   });
 
   const formatted = withPlaceholders
     .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(?<=^|\W)\*([^*\n]+)\*(?=\W|$)/g, '<em>$1</em>');
 
-  return formatted.replace(
-    new RegExp(CODE_MARK + '(\\d+)' + CODE_MARK, 'g'),
-    (_, i: string) => '<code>' + codes[Number(i)] + '</code>',
-  );
+  return formatted.replace(CODE_RX, (_, i: string) => '<code>' + codes[Number(i)] + '</code>');
 }
 
 export function renderMarkdown(text: string | null | undefined): string {

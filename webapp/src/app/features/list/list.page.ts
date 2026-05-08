@@ -2,31 +2,14 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, HostListener, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { JobsStore } from '../../core/jobs.store';
+import { stateIcon, stateLabel, STATES } from '../../core/state-meta';
+import { scoreClass, scorePct, tagColor } from '../../core/tag-color';
 import { AgentName, JobState } from '../../core/types';
-
-const STATE_LABELS: Record<JobState, string> = {
-  new: 'Nuovo',
-  saved: 'Salvato',
-  applied: 'Inviato',
-  interview: 'Colloquio',
-  rejected: 'Rifiutato',
-  discarded: 'Scartato',
-};
-
-const STATE_ICONS: Record<JobState, string> = {
-  new: 'bi-circle-fill',
-  saved: 'bi-bookmark-fill',
-  applied: 'bi-send-fill',
-  interview: 'bi-people-fill',
-  rejected: 'bi-x-circle-fill',
-  discarded: 'bi-archive-fill',
-};
 
 @Component({
   selector: 'app-list',
   imports: [RouterLink, DatePipe, DecimalPipe],
   templateUrl: './list.page.html',
-  styleUrl: './list.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ListPage {
@@ -34,16 +17,18 @@ export class ListPage {
 
   protected readonly showAgents = signal(false);
   protected readonly findJobsExtra = signal('');
-  protected readonly agentBusy = signal<Record<string, boolean>>({});
+  protected readonly agentBusy = signal<Partial<Record<AgentName, boolean>>>({});
 
   protected readonly statsByState = computed(() => {
-    const order: JobState[] = ['new', 'saved', 'applied', 'interview', 'rejected', 'discarded'];
     const counts = new Map<JobState, number>();
     for (const j of this.store.jobs()) counts.set(j.state, (counts.get(j.state) ?? 0) + 1);
-    return order
-      .map(s => ({ state: s, count: counts.get(s) ?? 0, label: STATE_LABELS[s], icon: STATE_ICONS[s] }))
+    return STATES
+      .map(s => ({ state: s.value, count: counts.get(s.value) ?? 0, label: s.label, icon: s.icon }))
       .filter(x => x.count > 0);
   });
+
+  private readonly _now = signal(Date.now());
+  private nowTick: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -82,16 +67,13 @@ export class ListPage {
     }
   }
 
-  private readonly _now = signal(Date.now());
-  private nowTick: ReturnType<typeof setInterval> | null = null;
-
-  private startNowTicker(): void {
-    if (this.nowTick) return;
-    this._now.set(Date.now());
-    this.nowTick = setInterval(() => this._now.set(Date.now()), 1000);
-  }
-  private stopNowTicker(): void {
-    if (this.nowTick) { clearInterval(this.nowTick); this.nowTick = null; }
+  async stopRunningAgent(name: AgentName): Promise<void> {
+    this.agentBusy.update(s => ({ ...s, [name]: true }));
+    try {
+      await this.store.stopAgent(name);
+    } finally {
+      this.agentBusy.update(s => ({ ...s, [name]: false }));
+    }
   }
 
   formatSince(iso: string | null): string {
@@ -107,39 +89,21 @@ export class ListPage {
     return `${h}h ${m % 60}m fa`;
   }
 
-  async stopRunningAgent(name: AgentName): Promise<void> {
-    this.agentBusy.update(s => ({ ...s, [name]: true }));
-    try {
-      await this.store.stopAgent(name);
-    } finally {
-      this.agentBusy.update(s => ({ ...s, [name]: false }));
+  protected readonly scoreClass = scoreClass;
+  protected readonly scorePct = scorePct;
+  protected readonly stateLabel = stateLabel;
+  protected readonly stateIcon = stateIcon;
+  protected readonly tagColor = tagColor;
+
+  private startNowTicker(): void {
+    if (this.nowTick) return;
+    this._now.set(Date.now());
+    this.nowTick = setInterval(() => this._now.set(Date.now()), 1000);
+  }
+  private stopNowTicker(): void {
+    if (this.nowTick) {
+      clearInterval(this.nowTick);
+      this.nowTick = null;
     }
-  }
-
-  scoreClass(score: number): string {
-    if (score >= 0.75) return 'score-high';
-    if (score >= 0.5) return 'score-mid';
-    return 'score-low';
-  }
-
-  scorePct(score: number): string {
-    return Math.round(score * 100).toString();
-  }
-
-  stateLabel(state: JobState): string {
-    return STATE_LABELS[state];
-  }
-
-  stateIcon(state: JobState): string {
-    return STATE_ICONS[state];
-  }
-
-  tagColor(name: string): string {
-    let h = 2166136261;
-    for (let i = 0; i < name.length; i++) {
-      h ^= name.charCodeAt(i);
-      h = (h * 16777619) >>> 0;
-    }
-    return `hsl(${h % 360}, 65%, 68%)`;
   }
 }

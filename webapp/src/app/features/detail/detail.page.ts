@@ -3,17 +3,10 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, HostL
 import { DomSanitizer, SafeHtml, SafeResourceUrl } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { JobsStore } from '../../core/jobs.store';
+import { stateIcon, stateLabel, StateMeta, STATES } from '../../core/state-meta';
+import { scoreClass, scorePct, tagColor } from '../../core/tag-color';
 import { Job, JobState } from '../../core/types';
 import { renderMarkdown } from './markdown';
-
-const STATES: { value: JobState; label: string; icon: string }[] = [
-  { value: 'new', label: 'Nuovo', icon: 'bi-circle-fill' },
-  { value: 'saved', label: 'Salvato', icon: 'bi-bookmark-fill' },
-  { value: 'applied', label: 'Inviato', icon: 'bi-send-fill' },
-  { value: 'interview', label: 'Colloquio', icon: 'bi-people-fill' },
-  { value: 'rejected', label: 'Rifiutato', icon: 'bi-x-circle-fill' },
-  { value: 'discarded', label: 'Scartato', icon: 'bi-archive-fill' },
-];
 
 type PendingAction =
   | { type: 'delete' }
@@ -24,7 +17,6 @@ type PendingAction =
   selector: 'app-detail',
   imports: [RouterLink, DatePipe, DecimalPipe],
   templateUrl: './detail.page.html',
-  styleUrl: './detail.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DetailPage {
@@ -112,14 +104,6 @@ export class DetailPage {
     return [loc.city, loc.country].filter(Boolean).join(', ') || '—';
   }
 
-  stateLabel(s: JobState): string {
-    return STATES.find(x => x.value === s)?.label ?? s;
-  }
-
-  stateIcon(s: JobState): string {
-    return STATES.find(x => x.value === s)?.icon ?? 'bi-circle';
-  }
-
   seniorityStr(j: Job): string {
     const lvl = j.seniority ? j.seniority.charAt(0).toUpperCase() + j.seniority.slice(1) : null;
     const yMin = j.yearsExpMin, yMax = j.yearsExpMax;
@@ -136,14 +120,11 @@ export class DetailPage {
     return `${prefix}_${slug}.${ext}`;
   }
 
-  tagColor(name: string): string {
-    let h = 2166136261;
-    for (let i = 0; i < name.length; i++) {
-      h ^= name.charCodeAt(i);
-      h = (h * 16777619) >>> 0;
-    }
-    return `hsl(${h % 360}, 65%, 68%)`;
-  }
+  protected readonly scoreClass = scoreClass;
+  protected readonly scorePct = scorePct;
+  protected readonly stateLabel = stateLabel;
+  protected readonly stateIcon = stateIcon;
+  protected readonly tagColor = tagColor;
 
   private async loadEmail(path: string): Promise<void> {
     this.emailFetchAbort?.abort();
@@ -164,7 +145,7 @@ export class DetailPage {
     }
   }
 
-  requestState(s: { value: JobState; label: string }): void {
+  requestState(s: StateMeta): void {
     const j = this.job();
     if (!j || j.state === s.value) return;
     this.pendingAction.set({ type: 'state', state: s.value, label: s.label });
@@ -201,7 +182,7 @@ export class DetailPage {
       if (action.type === 'delete') {
         await this.store.deleteJob(this.id());
         this.pendingAction.set(null);
-        this.router.navigate(['/']);
+        await this.router.navigate(['/']);
         return;
       }
       if (action.type === 'state') {
@@ -210,7 +191,8 @@ export class DetailPage {
         await this.store.enqueueAssets(this.id());
       }
       this.pendingAction.set(null);
-    } catch {
+    } catch (e) {
+      console.error('confirmAction failed', e);
     } finally {
       this.actioning.set(false);
     }
@@ -222,7 +204,7 @@ export class DetailPage {
     this.notesTimer = setTimeout(() => {
       this.notesTimer = null;
       const j = this.job();
-      if (j) this.store.setNotes(j.id, this.notesDraft());
+      if (j) void this.store.setNotes(j.id, this.notesDraft());
     }, 800);
   }
 
@@ -243,12 +225,6 @@ export class DetailPage {
     a.click();
   }
 
-  scoreClass(score: number): string {
-    if (score >= 0.75) return 'score-high';
-    if (score >= 0.5) return 'score-mid';
-    return 'score-low';
-  }
-
   subClass(score: number): string {
     if (score >= 0.75) return 'sub-high';
     if (score >= 0.5) return 'sub-mid';
@@ -259,10 +235,6 @@ export class DetailPage {
     if (score > 0) return 'sub-high';
     if (score < 0) return 'sub-low';
     return '';
-  }
-
-  scorePct(score: number): string {
-    return Math.round(score * 100).toString();
   }
 
   signedPct(score: number): string {
