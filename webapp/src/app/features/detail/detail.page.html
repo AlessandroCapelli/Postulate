@@ -1,0 +1,252 @@
+@if (job(); as j) {
+<header class="topbar">
+  <a routerLink="/" class="back"><i class="bi bi-arrow-left"></i> Tutte le posizioni</a>
+</header>
+
+<main class="layout">
+  <section class="primary">
+    <div class="head">
+      <span class="score" [class]="scoreClass(j.matchScore)">{{ scorePct(j.matchScore) }}</span>
+      <div>
+        <h1>{{ j.title }}</h1>
+        <div class="company">{{ j.company.name }}</div>
+      </div>
+    </div>
+
+    <dl class="info-grid">
+      <dt>Sorgente</dt>
+      <dd>{{ j.source }}</dd>
+
+      <dt>Località</dt>
+      <dd>
+        {{ locationStr(j.location) }}
+        @if (j.location.remote) {
+        · <span class="pill">{{ j.location.remote }}</span>
+        }
+      </dd>
+
+      <dt>Salario</dt>
+      <dd>
+        @if (j.salary && j.salary.min != null) {
+        {{ j.salary.min | number }}@if (j.salary.max && j.salary.max !== j.salary.min) {–{{ j.salary.max | number }}}
+        {{ j.salary.currency }}/{{ j.salary.period }}
+        } @else { <span class="muted">non dichiarato</span> }
+      </dd>
+
+      <dt>Seniority</dt>
+      <dd>{{ seniorityStr(j) }}</dd>
+
+      <dt>Lingua annuncio</dt>
+      <dd>{{ j.language }}</dd>
+
+      <dt>Pubblicato</dt>
+      <dd>{{ j.postedAt | date: 'dd/MM/yyyy' }}</dd>
+
+      <dt>Scade</dt>
+      <dd>{{ j.expiresAt ? (j.expiresAt | date: 'dd/MM/yyyy') : '—' }}</dd>
+
+      <dt>Azienda</dt>
+      <dd>
+        {{ j.company.name }}
+        @if (j.company.size) { · {{ j.company.size }} }
+        @if (j.company.industry) { · {{ j.company.industry }} }
+        @if (j.company.website) {
+        · <a [href]="j.company.website" target="_blank" rel="noopener">sito</a>
+        }
+      </dd>
+    </dl>
+
+    @if (j.techStack.length) {
+    <h3>Stack</h3>
+    <div class="tags">
+      @for (t of j.techStack; track t) { <span class="tag" [style.--tag-color]="tagColor(t)">{{ t }}</span> }
+    </div>
+    }
+
+    @if (j.requirements.length) {
+    <h3>Requisiti</h3>
+    <ul>@for (r of j.requirements; track $index) { <li>{{ r }}</li> }</ul>
+    }
+
+    @if (j.benefits.length) {
+    <h3>Benefit</h3>
+    <ul>@for (b of j.benefits; track $index) { <li>{{ b }}</li> }</ul>
+    }
+
+    @if (j.culture) {
+    <h3>Cultura</h3>
+    <p>{{ j.culture }}</p>
+    }
+
+    <h3>Descrizione</h3>
+    <div class="description markdown" [innerHTML]="descHtml()"></div>
+
+    @if (j.assets) {
+    <h3>CV su misura</h3>
+    <div class="cv-frame">
+      <iframe [src]="cvSafeUrl()" title="CV"></iframe>
+      <div class="cv-actions">
+        <a class="btn-link" [href]="'/' + j.assets.cvPath" target="_blank" rel="noopener"><i
+            class="bi bi-box-arrow-up-right"></i> Apri in nuova scheda</a>
+        <a class="btn-link" [href]="'/' + j.assets.cvPath" [download]="fileSafeName('cv', j.company.name, 'html')"><i
+            class="bi bi-download"></i> Scarica HTML</a>
+      </div>
+    </div>
+
+    <h3>Email di candidatura</h3>
+    <div class="email-block">
+      @if (emailLoading()) {
+      <p class="muted">Caricamento…</p>
+      } @else if (emailContent(); as content) {
+      <pre>{{ content }}</pre>
+      <div class="email-actions">
+        <button (click)="copyEmail()">
+          <i class="bi" [class.bi-check-lg]="justCopied()" [class.bi-clipboard]="!justCopied()"></i>
+          {{ justCopied() ? 'Copiato' : 'Copia' }}
+        </button>
+        <button (click)="downloadEmail()"><i class="bi bi-download"></i> Scarica</button>
+      </div>
+      } @else {
+      <p class="muted">Email non disponibile.</p>
+      }
+    </div>
+    }
+  </section>
+
+  <aside class="sidebar">
+    <div class="card score-panel">
+      <h3>Match score</h3>
+      <div class="score-total">
+        <span class="big" [class]="scoreClass(j.matchScore)">{{ scorePct(j.matchScore) }}</span>
+        <span class="big-label">/ 100</span>
+      </div>
+      <ul class="breakdown-bars">
+        @for (m of breakdownItems(j); track m.key) {
+        <li>
+          <div class="row-head">
+            <span class="row-name">{{ m.label }}</span>
+            <span class="row-meta">
+              <span class="row-weight">{{ m.weight }}%</span>
+              <span class="row-pct" [class]="subClass(m.value)">{{ scorePct(m.value) }}</span>
+            </span>
+          </div>
+          <div class="bar">
+            <div class="bar-fill" [class]="subClass(m.value)" [style.width.%]="m.value * 100"></div>
+          </div>
+        </li>
+        }
+      </ul>
+      @if (j.matchBreakdown.sectorAdjust !== 0) {
+      <div class="sector-chip" [class]="sectorClass(j.matchBreakdown.sectorAdjust)">
+        <span><i class="bi bi-tag"></i> Bonus settore</span>
+        <strong>{{ signedPct(j.matchBreakdown.sectorAdjust) }}</strong>
+      </div>
+      }
+    </div>
+
+    <div class="card">
+      <h3>Azioni</h3>
+      <a class="btn-link primary" [href]="j.url" target="_blank" rel="noopener">
+        <i class="bi bi-box-arrow-up-right"></i> Apri annuncio
+      </a>
+      <button [class.primary]="generateButton().primary" [disabled]="generateButton().disabled"
+        (click)="requestGenerate()">
+        @if (enqueuing()) { <i class="bi bi-hourglass-split"></i> }
+        @else if (isPending()) { <i class="bi bi-clock-history"></i> }
+        @else if (j.assets) { <i class="bi bi-arrow-clockwise"></i> }
+        @else { <i class="bi bi-magic"></i> }
+        {{ generateButton().label }}
+      </button>
+      @if (j.assets) {
+      <p class="muted">Asset generati il {{ j.assets.generatedAt | date: 'dd/MM HH:mm' }}</p>
+      }
+    </div>
+
+    <div class="card">
+      <h3>Stato</h3>
+      <div class="state-grid">
+        @for (s of states; track s.value) {
+        <button [class.active]="j.state === s.value" (click)="requestState(s)">
+          <i class="bi" [class]="s.icon"></i> {{ s.label }}
+        </button>
+        }
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Timeline</h3>
+      @if (j.history && j.history.length) {
+      <ol class="timeline">
+        @for (h of j.history; track $index; let last = $last) {
+        <li [class.current]="last">
+          <i class="bi state-{{ h.state }}" [class]="stateIcon(h.state)"></i>
+          <div class="t-body">
+            <div class="t-state">{{ stateLabel(h.state) }}</div>
+            <time class="t-when">{{ h.at | date: 'dd/MM/yyyy HH:mm' }}</time>
+          </div>
+        </li>
+        }
+      </ol>
+      } @else {
+      <p class="muted">Nessun cambio di stato registrato.</p>
+      }
+    </div>
+
+    <div class="card">
+      <h3>Note</h3>
+      <textarea [value]="notesDraft()" (input)="onNotesInput($any($event.target).value)"
+        placeholder="Pensieri, contatti, follow-up…"></textarea>
+    </div>
+
+    <div class="card danger">
+      <button class="danger-btn" (click)="requestDelete()">
+        <i class="bi bi-trash"></i> Elimina posizione
+      </button>
+    </div>
+  </aside>
+</main>
+
+@if (pendingAction(); as action) {
+<div class="modal-backdrop" (click)="dismissPendingAction()">
+  <div class="modal" (click)="$event.stopPropagation()">
+    @switch (action.type) {
+    @case ('delete') {
+    <h3>Eliminare la posizione?</h3>
+    <p>Verranno rimossi: la posizione da <code>jobs.json</code>, gli asset generati (CV/email) e le richieste in coda
+      associate. Operazione non reversibile.</p>
+    }
+    @case ('state') {
+    <h3>Cambiare stato a "{{ action.label }}"?</h3>
+    <p>Il passaggio verrà tracciato nella timeline con la data di adesso.</p>
+    }
+    @case ('regenerate') {
+    <h3>Rigenerare CV + email?</h3>
+    <p>La richiesta verrà aggiunta alla coda. Al prossimo lancio di <code>/generate-assets</code> CV e mail attuali per
+      questa posizione verranno sovrascritti.</p>
+    }
+    }
+    <div class="modal-actions">
+      <button (click)="dismissPendingAction()" [disabled]="actioning()">Annulla</button>
+      <button [class.danger-btn]="action.type === 'delete'" [class.primary]="action.type !== 'delete'"
+        [disabled]="actioning()" (click)="confirmAction()">
+        @if (actioning()) {
+        In corso…
+        } @else {
+        @switch (action.type) {
+        @case ('delete') { <i class="bi bi-trash"></i> Elimina }
+        @case ('state') { <i class="bi bi-check-lg"></i> Conferma }
+        @case ('regenerate') { <i class="bi bi-arrow-clockwise"></i> Rigenera }
+        }
+        }
+      </button>
+    </div>
+  </div>
+</div>
+}
+} @else if (store.isLoading()) {
+<p class="status">Caricamento…</p>
+} @else {
+<p class="status">
+  Posizione non trovata. <a routerLink="/">Torna alla lista</a>
+</p>
+}

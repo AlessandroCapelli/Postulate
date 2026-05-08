@@ -1,0 +1,199 @@
+<header class="topbar">
+  <div class="brand">
+    <h1>Postulate</h1>
+    @if (store.lastSync(); as ls) {
+    <span class="subtitle">Aggiornato {{ ls | date: 'dd MMM yyyy · HH:mm' }}</span>
+    } @else {
+    <span class="subtitle">Mai sincronizzato</span>
+    }
+  </div>
+
+  <div class="stats">
+    <span class="stat total">
+      <strong>{{ store.sorted().length }}</strong>
+      <span class="stat-label">{{ store.sorted().length === 1 ? 'posizione' : 'posizioni' }}</span>
+    </span>
+    @for (s of statsByState(); track s.state) {
+    <span class="stat state-{{ s.state }}">
+      <i class="bi" [class]="s.icon"></i>
+      <strong>{{ s.count }}</strong>
+      <span class="stat-label">{{ s.label }}</span>
+    </span>
+    }
+  </div>
+
+  <div class="actions">
+    <button class="icon-btn refresh" (click)="store.load()" [disabled]="store.isLoading()" title="Ricarica jobs.json"
+      aria-label="Aggiorna">
+      <i class="bi bi-arrow-clockwise"></i>
+    </button>
+    <button class="icon-btn agents-btn" (click)="openAgents()" title="Lancia agenti" aria-label="Agenti">
+      <i class="bi bi-robot"></i>
+    </button>
+  </div>
+</header>
+
+@if (showAgents()) {
+<div class="modal-backdrop" (click)="closeAgents()">
+  <div class="modal modal-wide" (click)="$event.stopPropagation()">
+    <h3>Agenti</h3>
+
+    @if (store.agents(); as a) {
+    <div class="agent-list">
+      <!-- find-jobs -->
+      <div class="agent-card" [class.is-running]="a['find-jobs'].running">
+        <div class="agent-head">
+          <div class="agent-icon-wrap"><i class="bi bi-search"></i></div>
+          <div class="agent-title">
+            <span class="agent-name">/find-jobs</span>
+            <span class="agent-desc">Raccoglie nuove posizioni</span>
+          </div>
+          @if (a['find-jobs'].running) {
+          <span class="badge running"><span class="dot"></span> Attivo</span>
+          } @else {
+          <span class="badge idle">Idle</span>
+          }
+        </div>
+
+        @if (a['find-jobs'].running) {
+        <div class="alive-row">
+          <span class="alive-time">{{ formatSince(a['find-jobs'].startedAt) }}</span>
+          @if (a['find-jobs'].pid) { <span class="alive-pid">pid {{ a['find-jobs'].pid }}</span> }
+          @if (a['find-jobs'].lastLineAt) {
+          <span class="alive-out">output {{ formatSince(a['find-jobs'].lastLineAt) }}</span>
+          } @else {
+          <span class="alive-out">no output yet</span>
+          }
+        </div>
+        <pre class="last-line">{{ a['find-jobs'].lastLine ?? 'In esecuzione, nessun output ancora…' }}</pre>
+        <button class="danger-btn full" (click)="stopRunningAgent('find-jobs')" [disabled]="agentBusy()['find-jobs']">
+          <i class="bi bi-stop-circle"></i> Stop
+        </button>
+        } @else {
+        <textarea [value]="findJobsExtra()" (input)="findJobsExtra.set($any($event.target).value)"
+          placeholder="(opzionale) Vincoli ad-hoc per QUESTA run, es: zona Cento +30km, salario >= 50k, solo career page aziende target…"
+          rows="3"></textarea>
+        <button class="primary full" (click)="runAgent('find-jobs')" [disabled]="agentBusy()['find-jobs']">
+          <i class="bi bi-play-fill"></i> Lancia
+        </button>
+        }
+
+        @if (a['find-jobs'].endedAt; as ended) {
+        <div class="last-run">
+          <span>Ultima run · {{ ended | date: 'dd/MM HH:mm:ss' }}</span>
+          <span class="exit" [class.ok]="a['find-jobs'].exitCode === 0" [class.ko]="a['find-jobs'].exitCode !== 0">exit
+            {{ a['find-jobs'].exitCode }}</span>
+        </div>
+        }
+      </div>
+
+      <!-- generate-assets -->
+      <div class="agent-card" [class.is-running]="a['generate-assets'].running">
+        <div class="agent-head">
+          <div class="agent-icon-wrap"><i class="bi bi-magic"></i></div>
+          <div class="agent-title">
+            <span class="agent-name">/generate-assets</span>
+            <span class="agent-desc">CV + mail per la coda</span>
+          </div>
+          @if (a['generate-assets'].running) {
+          <span class="badge running"><span class="dot"></span> Attivo</span>
+          } @else {
+          <span class="badge idle">Idle</span>
+          }
+        </div>
+
+        <div class="queue-stat" [class.empty]="store.queue().length === 0">
+          <i class="bi bi-inbox"></i>
+          <span class="queue-num">{{ store.queue().length }}</span>
+          <span class="queue-label">{{ store.queue().length === 1 ? 'posizione in coda' : 'posizioni in coda' }}</span>
+        </div>
+
+        @if (a['generate-assets'].running) {
+        <div class="alive-row">
+          <span class="alive-time">{{ formatSince(a['generate-assets'].startedAt) }}</span>
+          @if (a['generate-assets'].pid) { <span class="alive-pid">pid {{ a['generate-assets'].pid }}</span> }
+          @if (a['generate-assets'].lastLineAt) {
+          <span class="alive-out">output {{ formatSince(a['generate-assets'].lastLineAt) }}</span>
+          } @else {
+          <span class="alive-out">no output yet</span>
+          }
+        </div>
+        <pre class="last-line">{{ a['generate-assets'].lastLine ?? 'In esecuzione, nessun output ancora…' }}</pre>
+        <button class="danger-btn full" (click)="stopRunningAgent('generate-assets')"
+          [disabled]="agentBusy()['generate-assets']">
+          <i class="bi bi-stop-circle"></i> Stop
+        </button>
+        } @else {
+        <button class="primary full" (click)="runAgent('generate-assets')"
+          [disabled]="agentBusy()['generate-assets'] || store.queue().length === 0">
+          <i class="bi bi-play-fill"></i> Lancia
+        </button>
+        }
+
+        @if (a['generate-assets'].endedAt; as ended) {
+        <div class="last-run">
+          <span>Ultima run · {{ ended | date: 'dd/MM HH:mm:ss' }}</span>
+          <span class="exit" [class.ok]="a['generate-assets'].exitCode === 0"
+            [class.ko]="a['generate-assets'].exitCode !== 0">exit {{ a['generate-assets'].exitCode }}</span>
+        </div>
+        }
+      </div>
+    </div>
+    } @else {
+    <p class="muted">Caricamento stato agenti…</p>
+    }
+
+    <div class="modal-actions">
+      <button (click)="closeAgents()">Chiudi</button>
+    </div>
+  </div>
+</div>
+}
+
+@if (store.isLoading()) {
+<p class="status">Caricamento…</p>
+} @else if (store.error(); as err) {
+<p class="status error">Errore: {{ err }}</p>
+} @else if (store.sorted().length === 0) {
+<p class="status empty">
+  Nessuna posizione. Lancia <code>/find-jobs</code> per popolare la lista.
+</p>
+} @else {
+<div class="grid">
+  @for (job of store.sorted(); track job.id) {
+  <a [routerLink]="['/job', job.id]" class="card">
+    <div class="card-header">
+      <span class="score" [class]="scoreClass(job.matchScore)">{{ scorePct(job.matchScore) }}</span>
+      <span class="state state-{{ job.state }}">
+        <i class="bi" [class]="stateIcon(job.state)"></i>{{ stateLabel(job.state) }}
+      </span>
+    </div>
+    <h2 class="title">{{ job.title }}</h2>
+    <div class="company">{{ job.company.name }}</div>
+    <div class="meta-row">
+      @if (job.location.city || job.location.country) {
+      <span><i class="bi bi-geo-alt"></i>{{ job.location.city }}@if (job.location.city && job.location.country) {,
+        }{{ job.location.country }}</span>
+      }
+      @if (job.location.remote) { <span class="pill">{{ job.location.remote }}</span> }
+      @if (job.salary && job.salary.min != null) {
+      <span><i class="bi bi-currency-euro"></i>{{ job.salary.min | number }}@if (job.salary.max && job.salary.max !==
+        job.salary.min) {–{{ job.salary.max | number }}}
+        {{ job.salary.currency }}
+      </span>
+      }
+      @if (job.assets) {
+      <span class="pill assets" title="Asset generati"><i class="bi bi-file-earmark-text"></i>CV</span>
+      }
+    </div>
+    @if (job.techStack.length) {
+    <div class="tags">
+      @for (t of job.techStack.slice(0, 6); track t) { <span class="tag"
+        [style.--tag-color]="tagColor(t)">{{ t }}</span> }
+      @if (job.techStack.length > 6) { <span class="tag more">+{{ job.techStack.length - 6 }}</span> }
+    </div>
+    }
+  </a>
+  }
+</div>
+}
